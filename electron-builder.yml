@@ -1,0 +1,40 @@
+appId: com.live-presentation.app
+productName: Live Presentation
+directories:
+  buildResources: build
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!Plans.md'
+extraResources:
+  - from: node_modules/better-sqlite3/build
+    to: better-sqlite3/build
+    filter:
+      - '**/*'
+win:
+  executableName: live-presentation
+  target:
+    - nsis
+nsis:
+  artifactName: ${name}-${version}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+  oneClick: true
+  allowToChangeInstallationDirectory: false
+mac:
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - dmg
+linux:
+  target:
+    - AppImage
+  maintainer: live-presentation
+  category: Utility
+publish:
+  provider: github
+  owner: live-presentation
+  repo: live-presentation

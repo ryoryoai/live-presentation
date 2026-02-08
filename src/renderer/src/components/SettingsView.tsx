@@ -1,0 +1,100 @@
+import { useState, useEffect } from 'react'
+import type { AppSettings } from '../../../shared/types'
+import { DEFAULT_SETTINGS } from '../../../shared/types'
+import AuthView from './AuthView'
+
+export default function SettingsView(): JSX.Element {
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    window.api.getSettings().then(setSettings)
+  }, [])
+
+  const handleSave = async (): Promise<void> => {
+    await window.api.updateSettings(settings)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  return (
+    <div className="song-list-view">
+      <div className="list-header">
+        <h2>Settings</h2>
+        <button className="btn btn-primary" onClick={handleSave}>
+          {saved ? 'Saved!' : 'Save'}
+        </button>
+      </div>
+      <div className="settings-form">
+        <div className="settings-section">
+          <h3>Display Defaults</h3>
+          <div className="field-row">
+            <label>Font Size</label>
+            <input
+              type="number"
+              value={settings.defaultFontSize}
+              onChange={(e) => setSettings({ ...settings, defaultFontSize: Number(e.target.value) })}
+              min={16}
+              max={200}
+            />
+          </div>
+          <div className="field-row">
+            <label>Font Family</label>
+            <input
+              value={settings.defaultFontFamily}
+              onChange={(e) => setSettings({ ...settings, defaultFontFamily: e.target.value })}
+            />
+          </div>
+          <div className="field-row">
+            <label>Text Color</label>
+            <input
+              type="color"
+              value={settings.defaultTextColor}
+              onChange={(e) => setSettings({ ...settings, defaultTextColor: e.target.value })}
+            />
+          </div>
+          <div className="field-row">
+            <label>Background Color</label>
+            <input
+              type="color"
+              value={settings.defaultBackground}
+              onChange={(e) => setSettings({ ...settings, defaultBackground: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="settings-section">
+          <h3>Transitions</h3>
+          <div className="field-row">
+            <label>Default Transition</label>
+            <select
+              value={settings.defaultTransition}
+              onChange={(e) => setSettings({ ...settings, defaultTransition: e.target.value as AppSettings['defaultTransition'] })}
+            >
+              <option value="fade">Fade</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+              <option value="slide-up">Slide Up</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div className="field-row">
+            <label>Duration (ms)</label>
+            <input
+              type="number"
+              value={settings.defaultTransitionDuration}
+              onChange={(e) => setSettings({ ...settings, defaultTransitionDuration: Number(e.target.value) })}
+              min={0}
+              max={3000}
+              step={100}
+            />
+          </div>
+        </div>
+        <div className="settings-section">
+          <h3>Account</h3>
+          <AuthView />
+        </div>
+      </div>
+    </div>
+  )
+}
