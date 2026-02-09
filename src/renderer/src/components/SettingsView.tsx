@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import type { AppSettings } from '../../../shared/types'
 import { DEFAULT_SETTINGS } from '../../../shared/types'
 import AuthView from './AuthView'
+import ThemeList from './ThemeList'
 
 export default function SettingsView(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
@@ -11,10 +12,24 @@ export default function SettingsView(): JSX.Element {
     window.api.getSettings().then(setSettings)
   }, [])
 
+  const issueReporterUrl =
+    import.meta.env.VITE_NYAON_ISSUE_URL ||
+    (import.meta.env.DEV
+      ? 'http://localhost:3000/issues/new?source=presentation'
+      : 'https://nyaon.vercel.app/issues/new?source=presentation')
+
   const handleSave = async (): Promise<void> => {
     await window.api.updateSettings(settings)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
+  }
+
+  const handleReportIssue = async (): Promise<void> => {
+    try {
+      await window.api.openExternal(issueReporterUrl)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to open browser')
+    }
   }
 
   return (
@@ -93,6 +108,21 @@ export default function SettingsView(): JSX.Element {
         <div className="settings-section">
           <h3>Account</h3>
           <AuthView />
+        </div>
+
+        <div className="settings-section">
+          <h3>Support</h3>
+          <p className="auth-description">
+            Report a bug or suggest an improvement via the nyaon hub (Google sign-in required).
+          </p>
+          <button className="btn btn-secondary" onClick={handleReportIssue}>
+            Report Bug / Suggest Improvement
+          </button>
+        </div>
+      </div>
+      <div className="settings-form" style={{ maxWidth: 800 }}>
+        <div className="settings-section">
+          <ThemeList />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import { createClient, SupabaseClient, Session } from '@supabase/supabase-js'
-import { BrowserWindow, shell } from 'electron'
+import { shell } from 'electron'
 import { createServer, IncomingMessage, ServerResponse } from 'http'
 import { URL } from 'url'
+import { getDb } from './database'
 
 // These should be set via environment variables or a config file
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://your-project.supabase.co'
@@ -69,12 +70,19 @@ export async function loginWithGoogle(): Promise<Session | null> {
 
       server.close()
 
+      // Check for provider_token (Google access token for Drive API)
+      const providerToken = url.searchParams.get('provider_token')
+      const providerRefreshToken = url.searchParams.get('provider_refresh_token')
+
       if (accessToken && refreshToken) {
         client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken }).then(({ data, error }) => {
           if (error) {
             reject(error)
           } else {
             currentSession = data.session
+            // Store provider tokens for Google Drive access
+            if (providerToken) storeProviderToken(providerToken)
+            if (providerRefreshToken) storeProviderRefreshToken(providerRefreshToken)
             resolve(data.session)
           }
         })
@@ -100,7 +108,8 @@ export async function loginWithGoogle(): Promise<Session | null> {
           provider: 'google',
           options: {
             redirectTo: redirectUrl,
-            skipBrowserRedirect: true
+            skipBrowserRedirect: true,
+            scopes: 'https://www.googleapis.com/auth/drive.readonly'
           }
         })
 
@@ -124,6 +133,35 @@ export async function loginWithGoogle(): Promise<Session | null> {
       }, 5 * 60 * 1000)
     })
   })
+}
+
+function storeProviderToken(token: string): void {
+  try {
+    const db = getDb()
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('provider_token', ?)").run(JSON.stringify(token))
+  } catch {
+    // Settings table may not exist yet
+  }
+}
+
+function storeProviderRefreshToken(token: string): void {
+  try {
+    const db = getDb()
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('provider_refresh_token', ?)").run(JSON.stringify(token))
+  } catch {
+    // Settings table may not exist yet
+  }
+}
+
+export function getProviderToken(): string | null {
+  try {
+    const db = getDb()
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'provider_token'").get() as { value: string } | undefined
+    if (row) return JSON.parse(row.value)
+  } catch {
+    // no token stored
+  }
+  return null
 }
 
 export async function logout(): Promise<void> {

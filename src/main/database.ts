@@ -49,9 +49,90 @@ function initTables(): void {
       value TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS videos (
+      id TEXT PRIMARY KEY,
+      file_name TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      file_size INTEGER NOT NULL DEFAULT 0,
+      duration REAL NOT NULL DEFAULT 0,
+      width INTEGER NOT NULL DEFAULT 0,
+      height INTEGER NOT NULL DEFAULT 0,
+      thumbnail_path TEXT NOT NULL DEFAULT '',
+      mime_type TEXT NOT NULL DEFAULT 'video/mp4',
+      source_type TEXT NOT NULL DEFAULT 'local',
+      google_drive_file_id TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);
     CREATE INDEX IF NOT EXISTS idx_services_date ON services(date);
+
+    CREATE TABLE IF NOT EXISTS bibles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'en',
+      copyright TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS bible_books (
+      id INTEGER NOT NULL,
+      bible_id TEXT NOT NULL REFERENCES bibles(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      abbreviation TEXT NOT NULL DEFAULT '',
+      testament TEXT NOT NULL DEFAULT 'OT',
+      chapter_count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (id, bible_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS bible_verses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bible_id TEXT NOT NULL REFERENCES bibles(id) ON DELETE CASCADE,
+      book_id INTEGER NOT NULL,
+      chapter INTEGER NOT NULL,
+      verse INTEGER NOT NULL,
+      text TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_verses_lookup
+      ON bible_verses(bible_id, book_id, chapter, verse);
+    CREATE INDEX IF NOT EXISTS idx_verses_text
+      ON bible_verses(text);
+
+    CREATE TABLE IF NOT EXISTS themes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      data TEXT NOT NULL,
+      thumbnail_path TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS presentations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'images',
+      page_count INTEGER NOT NULL DEFAULT 0,
+      page_paths TEXT NOT NULL DEFAULT '[]',
+      original_path TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `)
+
+  // Migration: add video columns to songs if not present
+  migrateAddVideoColumns(d)
+}
+
+function migrateAddVideoColumns(d: Database.Database): void {
+  const cols = d.prepare("PRAGMA table_info(songs)").all() as { name: string }[]
+  const colNames = cols.map(c => c.name)
+  if (!colNames.includes('video_path')) {
+    d.exec("ALTER TABLE songs ADD COLUMN video_path TEXT DEFAULT NULL")
+  }
+  if (!colNames.includes('video_thumbnail_path')) {
+    d.exec("ALTER TABLE songs ADD COLUMN video_thumbnail_path TEXT DEFAULT NULL")
+  }
 }
 
 function seedDemoData(): void {
@@ -124,6 +205,8 @@ function rowToSong(row: Record<string, unknown>): Song {
     ccliNumber: row.ccli_number as string,
     verses: JSON.parse(row.verses as string),
     defaultBackground: row.default_background as string,
+    videoPath: (row.video_path as string) || undefined,
+    videoThumbnailPath: (row.video_thumbnail_path as string) || undefined,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string
   }
@@ -148,9 +231,9 @@ export function searchSongs(query: string): Song[] {
 export function createSong(song: Omit<Song, 'id' | 'createdAt' | 'updatedAt'>): Song {
   const id = randomUUID()
   getDb().prepare(`
-    INSERT INTO songs (id, title, author, copyright, ccli_number, verses, default_background)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, song.title, song.author, song.copyright, song.ccliNumber, JSON.stringify(song.verses), song.defaultBackground)
+    INSERT INTO songs (id, title, author, copyright, ccli_number, verses, default_background, video_path, video_thumbnail_path)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, song.title, song.author, song.copyright, song.ccliNumber, JSON.stringify(song.verses), song.defaultBackground, song.videoPath || null, song.videoThumbnailPath || null)
   return getSong(id)!
 }
 
@@ -160,9 +243,9 @@ export function updateSong(id: string, song: Partial<Omit<Song, 'id' | 'createdA
 
   const updated = { ...existing, ...song }
   getDb().prepare(`
-    UPDATE songs SET title = ?, author = ?, copyright = ?, ccli_number = ?, verses = ?, default_background = ?, updated_at = datetime('now')
+    UPDATE songs SET title = ?, author = ?, copyright = ?, ccli_number = ?, verses = ?, default_background = ?, video_path = ?, video_thumbnail_path = ?, updated_at = datetime('now')
     WHERE id = ?
-  `).run(updated.title, updated.author, updated.copyright, updated.ccliNumber, JSON.stringify(updated.verses), updated.defaultBackground, id)
+  `).run(updated.title, updated.author, updated.copyright, updated.ccliNumber, JSON.stringify(updated.verses), updated.defaultBackground, updated.videoPath || null, updated.videoThumbnailPath || null, id)
   return getSong(id)
 }
 

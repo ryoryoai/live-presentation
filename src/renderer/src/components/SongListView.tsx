@@ -19,6 +19,8 @@ function SongEditor({
   const [ccliNumber, setCcliNumber] = useState(song?.ccliNumber || '')
   const [verses, setVerses] = useState<SongVerse[]>(song?.verses || [{ ...EMPTY_VERSE }])
   const [defaultBackground, setDefaultBackground] = useState(song?.defaultBackground || '#1a1a2e')
+  const [videoPath, setVideoPath] = useState(song?.videoPath || '')
+  const [videoThumbnailPath, setVideoThumbnailPath] = useState(song?.videoThumbnailPath || '')
 
   const addVerse = (): void => {
     const nextNum = verses.filter((v) => v.type === 'verse').length + 1
@@ -50,9 +52,27 @@ function SongEditor({
     setVerses(updated)
   }
 
+  const handleVideoSelect = async (): Promise<void> => {
+    const filePath = await window.api.showOpenVideoDialog()
+    if (filePath) {
+      const meta = await window.api.importVideoFile(filePath)
+      setVideoPath(meta.filePath)
+      setVideoThumbnailPath(meta.thumbnailPath)
+    }
+  }
+
+  const removeVideo = (): void => {
+    setVideoPath('')
+    setVideoThumbnailPath('')
+  }
+
   const handleSave = (): void => {
     if (!title.trim()) return
-    onSave({ title, author, copyright, ccliNumber, verses, defaultBackground })
+    onSave({
+      title, author, copyright, ccliNumber, verses, defaultBackground,
+      videoPath: videoPath || undefined,
+      videoThumbnailPath: videoThumbnailPath || undefined
+    })
   }
 
   return (
@@ -87,6 +107,22 @@ function SongEditor({
         <div className="field-row">
           <label>Background</label>
           <input type="color" value={defaultBackground} onChange={(e) => setDefaultBackground(e.target.value)} />
+        </div>
+        <div className="field-row">
+          <label>Background Video</label>
+          <div style={{ flex: 1 }}>
+            {videoPath ? (
+              <div className="video-preview-mini">
+                <video src={`file://${videoPath.replace(/\\/g, '/')}`} muted autoPlay loop />
+                <button className="remove-btn" onClick={removeVideo}>x</button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button className="btn btn-secondary" onClick={handleVideoSelect}>Select Video</button>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>or drag & drop below</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
