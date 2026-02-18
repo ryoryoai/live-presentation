@@ -370,9 +370,9 @@ export default function ServiceView(): JSX.Element {
     (service: Service) => {
       setCurrentService(service)
       setViewMode('live')
-      const { goToServiceItem } = useAppStore.getState()
+      const { previewServiceItem } = useAppStore.getState()
       if (service.items.length > 0) {
-        goToServiceItem(0)
+        previewServiceItem(0)
       }
     },
     [setCurrentService, setViewMode]
@@ -409,7 +409,7 @@ export default function ServiceView(): JSX.Element {
             <span className="col-author">{svc.date}</span>
             <span className="col-verses">{svc.items.length} items</span>
             <span className="col-actions">
-              <button className="btn btn-primary" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => handleGoLive(svc)}>Go Live</button>
+              <button className="btn btn-primary" style={{ fontSize: 11, padding: '3px 8px' }} onClick={() => handleGoLive(svc)}>Open</button>
               <button className="btn-icon" onClick={() => setEditingService(svc)} title="Edit">E</button>
               <button className="btn-icon danger" onClick={() => handleDelete(svc.id)} title="Delete">D</button>
             </span>

@@ -131,7 +131,7 @@ export function parseReference(
     return lenB - lenA
   })
 
-  let remaining = text.trim()
+  const remaining = text.trim()
 
   for (const book of sortedBooks) {
     const names = [book.name, book.abbreviation].filter((n) => n.length > 0)

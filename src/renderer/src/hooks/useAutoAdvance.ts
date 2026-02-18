@@ -3,41 +3,40 @@ import { useAppStore } from '../stores/appStore'
 
 export function useAutoAdvance(): void {
   const autoAdvanceEnabled = useAppStore((s) => s.autoAdvanceEnabled)
-  const currentTimingData = useAppStore((s) => s.currentTimingData)
+  const timingData = useAppStore((s) => s.live.timingData)
   const audioPlaybackState = useAppStore((s) => s.audioPlaybackState)
-  const currentSlideIndex = useAppStore((s) => s.currentSlideIndex)
-  const slides = useAppStore((s) => s.slides)
+  const liveSlideIndex = useAppStore((s) => s.live.slideIndex)
+  const liveSlideCount = useAppStore((s) => s.live.slides.length)
 
   // Track if user has manually navigated (pause auto-advance until audio catches up)
   const autoAdvancePausedRef = useRef(false)
   const lastAutoSlideRef = useRef(-1)
 
   // Detect manual navigation
-  const prevSlideIndexRef = useRef(currentSlideIndex)
+  const prevSlideIndexRef = useRef(liveSlideIndex)
   useEffect(() => {
-    if (prevSlideIndexRef.current !== currentSlideIndex) {
-      // Check if this was a manual change (not from auto-advance)
-      if (lastAutoSlideRef.current !== currentSlideIndex) {
+    if (prevSlideIndexRef.current !== liveSlideIndex) {
+      if (lastAutoSlideRef.current !== liveSlideIndex) {
         autoAdvancePausedRef.current = true
       }
-      prevSlideIndexRef.current = currentSlideIndex
+      prevSlideIndexRef.current = liveSlideIndex
     }
-  }, [currentSlideIndex])
+  }, [liveSlideIndex])
 
   useEffect(() => {
-    if (!autoAdvanceEnabled || currentTimingData.length === 0 || !audioPlaybackState.isPlaying) {
+    if (!autoAdvanceEnabled || timingData.length === 0 || !audioPlaybackState.isPlaying) {
       return
     }
 
     const currentTime = audioPlaybackState.currentTime
 
     // Find which timing entry matches the current audio time
-    const targetIndex = currentTimingData.findIndex(
+    const targetIndex = timingData.findIndex(
       (entry) => currentTime >= entry.start && currentTime < entry.end
     )
 
-    if (targetIndex < 0 || targetIndex >= slides.length) return
-    if (targetIndex === currentSlideIndex) {
+    if (targetIndex < 0 || targetIndex >= liveSlideCount) return
+    if (targetIndex === liveSlideIndex) {
       // Audio caught up to current slide - resume auto-advance
       autoAdvancePausedRef.current = false
       return
@@ -45,8 +44,7 @@ export function useAutoAdvance(): void {
 
     // If user manually navigated, wait until audio time catches up
     if (autoAdvancePausedRef.current) {
-      // Check if audio has reached or passed the current slide's timing
-      const currentEntry = currentTimingData[currentSlideIndex]
+      const currentEntry = timingData[liveSlideIndex]
       if (currentEntry && currentTime >= currentEntry.start && currentTime < currentEntry.end) {
         autoAdvancePausedRef.current = false
       }
@@ -55,6 +53,6 @@ export function useAutoAdvance(): void {
 
     // Auto-advance to the target slide
     lastAutoSlideRef.current = targetIndex
-    useAppStore.getState().goToSlide(targetIndex)
-  }, [autoAdvanceEnabled, currentTimingData, audioPlaybackState.currentTime, audioPlaybackState.isPlaying, currentSlideIndex, slides.length])
+    useAppStore.getState().liveGoToSlide(targetIndex)
+  }, [autoAdvanceEnabled, timingData, audioPlaybackState.currentTime, audioPlaybackState.isPlaying, liveSlideIndex, liveSlideCount])
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Song, Service, ServiceItem, SlideData, DisplayInfo, SongVerse, VideoPlaybackState, AudioPlaybackState, TimingEntry, Theme, ScriptureServiceItem, PresentationServiceItem, SongServiceItem } from '../../../shared/types'
+import type { Song, Service, ServiceItem, SlideData, DisplayInfo, SongVerse, VideoPlaybackState, AudioPlaybackState, TimingEntry, Theme, ScriptureServiceItem, PresentationServiceItem, SongServiceItem, DisplayState, SlideLimits } from '../../../shared/types'
 
 const DEFAULT_VIDEO_STATE: VideoPlaybackState = {
   currentTime: 0,
@@ -27,15 +27,17 @@ export function songToSlides(song: Song, selectedVerses?: string[]): SlideData[]
     : song.verses
 
   const footer = [song.title, song.author].filter(Boolean).join(' - ')
+  const labels = selectedVerses || song.verses.map((v) => v.label)
 
-  return verses.map((verse) => ({
+  return verses.map((verse, i) => ({
     text: verse.lines.join('\n'),
     footer: footer || undefined,
     background: song.defaultBackground,
     color: '#ffffff',
     fontSize: 64,
     transition: 'fade' as const,
-    transitionDuration: 500
+    transitionDuration: 500,
+    verseLabel: labels[i]
   }))
 }
 
@@ -57,8 +59,110 @@ function applyThemeToSlides(slides: SlideData[], theme: Theme | null): SlideData
   }))
 }
 
+// Pure function: generate slides from a service item (no side effects)
+function generateSlidesForItem(item: ServiceItem, songs: Song[], theme: Theme | null): { slides: SlideData[]; timingData: TimingEntry[] } {
+  let slides: SlideData[] = []
+  let timingData: TimingEntry[] = []
+
+  switch (item.type) {
+    case 'song': {
+      const songItem = item as SongServiceItem
+      const song = songs.find((s) => s.id === songItem.songId)
+      if (song) {
+        slides = songToSlides(song, songItem.selectedVerses)
+        if (song.videoPath) {
+          slides = slides.map(s => ({ ...s, videoPath: song.videoPath, videoLoop: true, videoVolume: 0 }))
+        }
+        if (songItem.audioPath) {
+          slides = slides.map(s => ({ ...s, audioPath: songItem.audioPath, audioAutoPlay: true, audioVolume: 1 }))
+        }
+        timingData = songItem.timingData || []
+      }
+      break
+    }
+    case 'scripture': {
+      const scriptureItem = item as ScriptureServiceItem
+      if (scriptureItem.scriptureRefs && scriptureItem.scriptureRefs.length > 0) {
+        if (scriptureItem.layout === 'per-verse') {
+          for (const ref of scriptureItem.scriptureRefs) {
+            const verseLines = ref.text.split('\n')
+            for (const line of verseLines) {
+              slides.push({
+                text: line,
+                footer: `${ref.bookName} ${ref.chapter}:${ref.verseStart}-${ref.verseEnd} (${ref.bibleName})`,
+                background: '#1a1a2e', color: '#ffffff', fontSize: 48,
+                transition: 'fade', transitionDuration: 500
+              })
+            }
+          }
+        } else {
+          for (const ref of scriptureItem.scriptureRefs) {
+            slides.push({
+              text: ref.text,
+              footer: `${ref.bookName} ${ref.chapter}:${ref.verseStart}-${ref.verseEnd} (${ref.bibleName})`,
+              background: '#1a1a2e', color: '#ffffff', fontSize: 48,
+              transition: 'fade', transitionDuration: 500
+            })
+          }
+        }
+      } else {
+        slides = [{
+          text: `${scriptureItem.reference}\n\n${scriptureItem.text}`,
+          background: '#1a1a2e', color: '#ffffff', fontSize: 48,
+          transition: 'fade', transitionDuration: 500
+        }]
+      }
+      break
+    }
+    case 'custom':
+      slides = item.slides
+      break
+    case 'presentation': {
+      const presItem = item as PresentationServiceItem
+      slides = presItem.pages.map((pagePath, i) => ({
+        text: '',
+        background: `url(file://${pagePath.replace(/\\/g, '/')}) center/contain no-repeat #000`,
+        color: '#ffffff', fontSize: 48, transition: 'fade' as const, transitionDuration: 500,
+        footer: `${presItem.title} - ${i + 1}/${presItem.pageCount}`
+      }))
+      break
+    }
+    case 'media':
+      if (item.mediaType === 'video') {
+        slides = [{
+          text: '', background: '#000000', color: '#ffffff', fontSize: 48,
+          transition: 'fade', transitionDuration: 500,
+          videoPath: item.filePath, videoAutoPlay: true, videoLoop: item.loop ?? false
+        }]
+      } else {
+        slides = [{
+          text: '', background: `url(file://${item.filePath.replace(/\\/g, '/')})`,
+          color: '#ffffff', fontSize: 48, transition: 'fade', transitionDuration: 500
+        }]
+      }
+      break
+  }
+
+  slides = applyThemeToSlides(slides, theme)
+  return { slides, timingData }
+}
+
 type ViewMode = 'live' | 'songs' | 'services' | 'settings' | 'bible'
-type BlankType = 'none' | 'black' | 'logo'
+
+// Controller state shared between Preview and Live
+interface ControllerState {
+  slides: SlideData[]
+  slideIndex: number
+  serviceItemIndex: number
+  timingData: TimingEntry[]
+}
+
+const DEFAULT_CONTROLLER: ControllerState = {
+  slides: [],
+  slideIndex: 0,
+  serviceItemIndex: -1,
+  timingData: []
+}
 
 interface AppState {
   // View
@@ -79,25 +183,59 @@ interface AppState {
   currentService: Service | null
   setCurrentService: (service: Service | null) => void
 
-  // Live presentation state
-  currentServiceItemIndex: number
-  currentSlideIndex: number
-  slides: SlideData[]
-  isBlank: boolean
-  blankType: BlankType
+  // ---- Preview Controller ----
+  preview: ControllerState
+  previewServiceItem: (index: number) => void
+  previewSlide: (index: number) => void
+  previewNextSlide: () => void
+  previewPrevSlide: () => void
+  previewFirstSlide: () => void
+  previewLastSlide: () => void
+  previewNextServiceItem: () => void
+  previewPrevServiceItem: () => void
+
+  // ---- Live Controller ----
+  live: ControllerState
+  liveGoToSlide: (index: number) => void
+  liveNextSlide: () => void
+  livePrevSlide: () => void
+  liveFirstSlide: () => void
+  liveLastSlide: () => void
+  liveNextServiceItem: () => void
+  livePrevServiceItem: () => void
+  liveGoToServiceItem: (index: number) => void
+
+  // ---- Go Live (Preview → Live) ----
+  sendToLive: () => void
+
+  // ---- Display State ----
+  displayState: DisplayState
+  toggleDisplayState: (state: DisplayState) => void
+  focusedController: 'preview' | 'live'
+  setFocusedController: (c: 'preview' | 'live') => void
+
+  // SlideLimits
+  slideLimits: SlideLimits
+  setSlideLimits: (limits: SlideLimits) => void
+
+  // Auto-preview next
+  autoPreviewNextEnabled: boolean
+  setAutoPreviewNextEnabled: (enabled: boolean) => void
+
+  // Display safety settings (OpenLP-compatible)
+  clickLiveSlideToUnblank: boolean
+  setClickLiveSlideToUnblank: (v: boolean) => void
+  autoUnblank: boolean
+  setAutoUnblank: (v: boolean) => void
+
+  // Display management
   displayOpen: boolean
   displays: DisplayInfo[]
   selectedDisplayId: number | undefined
-  fontSizeAdjust: number
-
-  setCurrentServiceItemIndex: (index: number) => void
-  setCurrentSlideIndex: (index: number) => void
-  setSlides: (slides: SlideData[]) => void
-  setIsBlank: (blank: boolean) => void
-  setBlankType: (type: BlankType) => void
   setDisplayOpen: (open: boolean) => void
   setDisplays: (displays: DisplayInfo[]) => void
   setSelectedDisplayId: (id: number | undefined) => void
+  toggleDisplay: () => Promise<void>
 
   // Theme
   currentTheme: Theme | null
@@ -125,10 +263,20 @@ interface AppState {
   // Auto-advance
   autoAdvanceEnabled: boolean
   setAutoAdvanceEnabled: (enabled: boolean) => void
-  currentTimingData: TimingEntry[]
-  setCurrentTimingData: (data: TimingEntry[]) => void
 
-  // Actions
+  // Font
+  fontSizeAdjust: number
+  adjustFontSize: (delta: number) => void
+  resetFontSize: () => void
+
+  // ---- Backward compat aliases (delegate to live) ----
+  slides: SlideData[]
+  currentSlideIndex: number
+  currentServiceItemIndex: number
+  isBlank: boolean
+  blankType: string
+  currentTimingData: TimingEntry[]
+  setSlides: (slides: SlideData[]) => void
   goToSlide: (index: number) => void
   nextSlide: () => void
   prevSlide: () => void
@@ -140,9 +288,6 @@ interface AppState {
   loadServiceItemSlides: (item: ServiceItem, songs: Song[]) => void
   toggleBlank: (type: 'black' | 'logo') => void
   unblank: () => void
-  toggleDisplay: () => Promise<void>
-  adjustFontSize: (delta: number) => void
-  resetFontSize: () => void
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -166,24 +311,239 @@ export const useAppStore = create<AppState>((set, get) => ({
   currentService: null,
   setCurrentService: (service) => set({ currentService: service }),
 
-  currentServiceItemIndex: 0,
-  currentSlideIndex: 0,
-  slides: [],
-  isBlank: false,
-  blankType: 'none',
+  // ===== Preview Controller =====
+  preview: { ...DEFAULT_CONTROLLER },
+
+  previewServiceItem: (index) => {
+    const { currentService, songs, currentTheme } = get()
+    if (!currentService || index < 0 || index >= currentService.items.length) return
+    const item = currentService.items[index]
+    const { slides, timingData } = generateSlidesForItem(item, songs, currentTheme)
+    set({ preview: { slides, slideIndex: 0, serviceItemIndex: index, timingData } })
+  },
+
+  previewSlide: (index) => {
+    const { preview } = get()
+    if (index >= 0 && index < preview.slides.length) {
+      set({ preview: { ...preview, slideIndex: index } })
+    }
+  },
+
+  previewNextSlide: () => {
+    const { preview } = get()
+    if (preview.slideIndex < preview.slides.length - 1) {
+      set({ preview: { ...preview, slideIndex: preview.slideIndex + 1 } })
+    }
+  },
+
+  previewPrevSlide: () => {
+    const { preview } = get()
+    if (preview.slideIndex > 0) {
+      set({ preview: { ...preview, slideIndex: preview.slideIndex - 1 } })
+    }
+  },
+
+  previewFirstSlide: () => {
+    const { preview } = get()
+    if (preview.slides.length > 0) {
+      set({ preview: { ...preview, slideIndex: 0 } })
+    }
+  },
+
+  previewLastSlide: () => {
+    const { preview } = get()
+    if (preview.slides.length > 0) {
+      set({ preview: { ...preview, slideIndex: preview.slides.length - 1 } })
+    }
+  },
+
+  previewNextServiceItem: () => {
+    const { preview, currentService } = get()
+    if (!currentService) return
+    if (preview.serviceItemIndex < currentService.items.length - 1) {
+      get().previewServiceItem(preview.serviceItemIndex + 1)
+    }
+  },
+
+  previewPrevServiceItem: () => {
+    const { preview } = get()
+    if (preview.serviceItemIndex > 0) {
+      get().previewServiceItem(preview.serviceItemIndex - 1)
+    }
+  },
+
+  // ===== Live Controller =====
+  live: { ...DEFAULT_CONTROLLER },
+
+  liveGoToSlide: (index) => {
+    const { live, displayState, clickLiveSlideToUnblank } = get()
+    if (index >= 0 && index < live.slides.length) {
+      set({ live: { ...live, slideIndex: index } })
+      window.api.updateSlide(live.slides[index])
+      if (clickLiveSlideToUnblank && displayState !== 'show') {
+        window.api.setDisplayState('show')
+        set({ displayState: 'show' })
+      }
+    }
+  },
+
+  liveNextSlide: () => {
+    const { live, slideLimits } = get()
+    if (live.slideIndex < live.slides.length - 1) {
+      get().liveGoToSlide(live.slideIndex + 1)
+    } else {
+      switch (slideLimits) {
+        case 'wrap':
+          get().liveGoToSlide(0)
+          break
+        case 'next':
+          get().liveNextServiceItem()
+          break
+        case 'end':
+        default:
+          break
+      }
+    }
+  },
+
+  livePrevSlide: () => {
+    const { live } = get()
+    if (live.slideIndex > 0) {
+      get().liveGoToSlide(live.slideIndex - 1)
+    }
+  },
+
+  liveFirstSlide: () => {
+    const { live } = get()
+    if (live.slides.length > 0) {
+      get().liveGoToSlide(0)
+    }
+  },
+
+  liveLastSlide: () => {
+    const { live } = get()
+    if (live.slides.length > 0) {
+      get().liveGoToSlide(live.slides.length - 1)
+    }
+  },
+
+  liveNextServiceItem: () => {
+    const { live, currentService } = get()
+    if (!currentService) return
+    if (live.serviceItemIndex < currentService.items.length - 1) {
+      get().liveGoToServiceItem(live.serviceItemIndex + 1)
+    }
+  },
+
+  livePrevServiceItem: () => {
+    const { live } = get()
+    if (live.serviceItemIndex > 0) {
+      get().liveGoToServiceItem(live.serviceItemIndex - 1)
+    }
+  },
+
+  liveGoToServiceItem: (index) => {
+    const { currentService, songs, currentTheme, autoPreviewNextEnabled } = get()
+    if (!currentService || index < 0 || index >= currentService.items.length) return
+    const item = currentService.items[index]
+    const { slides, timingData } = generateSlidesForItem(item, songs, currentTheme)
+    set({ live: { slides, slideIndex: 0, serviceItemIndex: index, timingData } })
+    if (slides.length > 0) {
+      window.api.updateSlide(slides[0])
+    }
+    // Auto-unblank (only if setting enabled)
+    const { displayState, autoUnblank } = get()
+    if (autoUnblank && displayState !== 'show') {
+      window.api.setDisplayState('show')
+      set({ displayState: 'show' })
+    }
+    // Auto-preview next item
+    if (autoPreviewNextEnabled && index + 1 < currentService.items.length) {
+      get().previewServiceItem(index + 1)
+    }
+  },
+
+  // ===== Go Live =====
+  sendToLive: () => {
+    const { preview, currentService, autoPreviewNextEnabled } = get()
+    if (preview.slides.length === 0) return
+
+    const startIndex = Math.min(Math.max(preview.slideIndex, 0), preview.slides.length - 1)
+
+    set({
+      live: {
+        slides: [...preview.slides],
+        slideIndex: startIndex,
+        serviceItemIndex: preview.serviceItemIndex,
+        timingData: [...preview.timingData]
+      }
+    })
+
+    window.api.updateSlide(preview.slides[startIndex])
+
+    // Auto-unblank (only if setting enabled)
+    const { displayState, autoUnblank } = get()
+    if (autoUnblank && displayState !== 'show') {
+      window.api.setDisplayState('show')
+      set({ displayState: 'show' })
+    }
+
+    // Auto-preview next item
+    if (autoPreviewNextEnabled && currentService) {
+      const nextIndex = preview.serviceItemIndex + 1
+      if (nextIndex < currentService.items.length) {
+        get().previewServiceItem(nextIndex)
+      }
+    }
+  },
+
+  // ===== Display State =====
+  displayState: 'show',
+
+  toggleDisplayState: (targetState) => {
+    const { displayState } = get()
+    if (displayState === targetState) {
+      window.api.setDisplayState('show')
+      set({ displayState: 'show' })
+    } else {
+      window.api.setDisplayState(targetState)
+      set({ displayState: targetState })
+    }
+  },
+
+  focusedController: 'preview',
+  setFocusedController: (c) => set({ focusedController: c }),
+
+  slideLimits: 'end',
+  setSlideLimits: (limits) => set({ slideLimits: limits }),
+
+  autoPreviewNextEnabled: true,
+  setAutoPreviewNextEnabled: (enabled) => set({ autoPreviewNextEnabled: enabled }),
+
+  clickLiveSlideToUnblank: false,
+  setClickLiveSlideToUnblank: (v) => set({ clickLiveSlideToUnblank: v }),
+
+  autoUnblank: false,
+  setAutoUnblank: (v) => set({ autoUnblank: v }),
+
+  // Display management
   displayOpen: false,
   displays: [],
   selectedDisplayId: undefined,
-  fontSizeAdjust: 0,
-
-  setCurrentServiceItemIndex: (index) => set({ currentServiceItemIndex: index }),
-  setCurrentSlideIndex: (index) => set({ currentSlideIndex: index }),
-  setSlides: (slides) => set({ slides }),
-  setIsBlank: (blank) => set({ isBlank: blank }),
-  setBlankType: (type) => set({ blankType: type }),
   setDisplayOpen: (open) => set({ displayOpen: open }),
   setDisplays: (displays) => set({ displays }),
   setSelectedDisplayId: (id) => set({ selectedDisplayId: id }),
+
+  toggleDisplay: async () => {
+    const { displayOpen, selectedDisplayId } = get()
+    if (displayOpen) {
+      await window.api.closeDisplay()
+      set({ displayOpen: false })
+    } else {
+      await window.api.openDisplay(selectedDisplayId)
+      set({ displayOpen: true })
+    }
+  },
 
   // Theme
   currentTheme: null,
@@ -209,246 +569,52 @@ export const useAppStore = create<AppState>((set, get) => ({
   stopAudio: () => window.api.sendAudioCommand({ action: 'stop' }),
 
   // Auto-advance
-  autoAdvanceEnabled: true,
+  autoAdvanceEnabled: false,
   setAutoAdvanceEnabled: (enabled) => set({ autoAdvanceEnabled: enabled }),
-  currentTimingData: [],
-  setCurrentTimingData: (data) => set({ currentTimingData: data }),
 
-  goToSlide: (index) => {
-    const { slides, isBlank } = get()
-    if (index >= 0 && index < slides.length) {
-      set({ currentSlideIndex: index })
-      window.api.updateSlide(slides[index])
-      if (isBlank) {
-        set({ isBlank: false })
-        window.api.unblankDisplay()
-      }
-    }
-  },
+  // Font
+  fontSizeAdjust: 0,
+  adjustFontSize: (delta) => set((state) => ({ fontSizeAdjust: state.fontSizeAdjust + delta })),
+  resetFontSize: () => set({ fontSizeAdjust: 0 }),
 
-  nextSlide: () => {
-    const { currentSlideIndex, slides } = get()
-    if (currentSlideIndex < slides.length - 1) {
-      get().goToSlide(currentSlideIndex + 1)
-    }
+  // ===== Backward compat aliases (delegate to live) =====
+  get slides() { return get().live.slides },
+  get currentSlideIndex() { return get().live.slideIndex },
+  get currentServiceItemIndex() { return get().live.serviceItemIndex },
+  get isBlank() { return get().displayState !== 'show' },
+  get blankType() {
+    const ds = get().displayState
+    return ds === 'show' ? 'none' : ds === 'blank' ? 'black' : ds
   },
+  get currentTimingData() { return get().live.timingData },
 
-  prevSlide: () => {
-    const { currentSlideIndex } = get()
-    if (currentSlideIndex > 0) {
-      get().goToSlide(currentSlideIndex - 1)
-    }
-  },
+  setSlides: (slides) => set({ live: { ...get().live, slides } }),
 
-  goToFirstSlide: () => {
-    const { slides } = get()
-    if (slides.length > 0) {
-      get().goToSlide(0)
-    }
-  },
+  goToSlide: (index) => get().liveGoToSlide(index),
+  nextSlide: () => get().liveNextSlide(),
+  prevSlide: () => get().livePrevSlide(),
+  goToFirstSlide: () => get().liveFirstSlide(),
+  goToLastSlide: () => get().liveLastSlide(),
+  nextServiceItem: () => get().liveNextServiceItem(),
+  prevServiceItem: () => get().livePrevServiceItem(),
 
-  goToLastSlide: () => {
-    const { slides } = get()
-    if (slides.length > 0) {
-      get().goToSlide(slides.length - 1)
-    }
-  },
-
-  nextServiceItem: () => {
-    const { currentService, currentServiceItemIndex } = get()
-    if (!currentService) return
-    if (currentServiceItemIndex < currentService.items.length - 1) {
-      get().goToServiceItem(currentServiceItemIndex + 1)
-    }
-  },
-
-  prevServiceItem: () => {
-    const { currentServiceItemIndex } = get()
-    if (currentServiceItemIndex > 0) {
-      get().goToServiceItem(currentServiceItemIndex - 1)
-    }
-  },
-
-  goToServiceItem: (index) => {
-    const { currentService, songs } = get()
-    if (!currentService || index < 0 || index >= currentService.items.length) return
-    const item = currentService.items[index]
-    set({ currentServiceItemIndex: index, currentSlideIndex: 0 })
-    get().loadServiceItemSlides(item, songs)
-  },
+  goToServiceItem: (index) => get().liveGoToServiceItem(index),
 
   loadServiceItemSlides: (item, songs) => {
-    let slides: SlideData[] = []
-
-    switch (item.type) {
-      case 'song': {
-        const songItem = item as SongServiceItem
-        const song = songs.find((s) => s.id === songItem.songId)
-        if (song) {
-          slides = songToSlides(song, songItem.selectedVerses)
-          // If song has a background video, apply to all slides (muted, looping)
-          if (song.videoPath) {
-            slides = slides.map(s => ({
-              ...s,
-              videoPath: song.videoPath,
-              videoLoop: true,
-              videoVolume: 0
-            }))
-          }
-          // If song service item has audio, apply to all slides
-          if (songItem.audioPath) {
-            slides = slides.map(s => ({
-              ...s,
-              audioPath: songItem.audioPath,
-              audioAutoPlay: true,
-              audioVolume: 1
-            }))
-          }
-          // Store timing data for auto-advance
-          set({ currentTimingData: songItem.timingData || [] })
-        }
-        break
-      }
-      case 'scripture': {
-        const scriptureItem = item as ScriptureServiceItem
-        if (scriptureItem.scriptureRefs && scriptureItem.scriptureRefs.length > 0) {
-          if (scriptureItem.layout === 'per-verse') {
-            // One slide per verse
-            for (const ref of scriptureItem.scriptureRefs) {
-              const verseLines = ref.text.split('\n')
-              for (const line of verseLines) {
-                slides.push({
-                  text: line,
-                  footer: `${ref.bookName} ${ref.chapter}:${ref.verseStart}-${ref.verseEnd} (${ref.bibleName})`,
-                  background: '#1a1a2e',
-                  color: '#ffffff',
-                  fontSize: 48,
-                  transition: 'fade',
-                  transitionDuration: 500
-                })
-              }
-            }
-          } else {
-            // Continuous: all verses in one slide per reference
-            for (const ref of scriptureItem.scriptureRefs) {
-              slides.push({
-                text: ref.text,
-                footer: `${ref.bookName} ${ref.chapter}:${ref.verseStart}-${ref.verseEnd} (${ref.bibleName})`,
-                background: '#1a1a2e',
-                color: '#ffffff',
-                fontSize: 48,
-                transition: 'fade',
-                transitionDuration: 500
-              })
-            }
-          }
-        } else {
-          slides = [{
-            text: `${scriptureItem.reference}\n\n${scriptureItem.text}`,
-            background: '#1a1a2e',
-            color: '#ffffff',
-            fontSize: 48,
-            transition: 'fade',
-            transitionDuration: 500
-          }]
-        }
-        break
-      }
-      case 'custom':
-        slides = item.slides
-        break
-      case 'presentation': {
-        const presItem = item as PresentationServiceItem
-        slides = presItem.pages.map((pagePath, i) => ({
-          text: '',
-          background: `url(file://${pagePath.replace(/\\/g, '/')}) center/contain no-repeat #000`,
-          color: '#ffffff',
-          fontSize: 48,
-          transition: 'fade' as const,
-          transitionDuration: 500,
-          footer: `${presItem.title} - ${i + 1}/${presItem.pageCount}`
-        }))
-        break
-      }
-      case 'media':
-        if (item.mediaType === 'video') {
-          slides = [{
-            text: '',
-            background: '#000000',
-            color: '#ffffff',
-            fontSize: 48,
-            transition: 'fade',
-            transitionDuration: 500,
-            videoPath: item.filePath,
-            videoAutoPlay: true,
-            videoLoop: item.loop ?? false
-          }]
-        } else {
-          // Image media
-          slides = [{
-            text: '',
-            background: `url(file://${item.filePath.replace(/\\/g, '/')})`,
-            color: '#ffffff',
-            fontSize: 48,
-            transition: 'fade',
-            transitionDuration: 500
-          }]
-        }
-        break
-    }
-
-    // Clear timing data for non-song items
-    if (item.type !== 'song') {
-      set({ currentTimingData: [] })
-    }
-
-    // Apply current theme to all generated slides
     const { currentTheme } = get()
-    slides = applyThemeToSlides(slides, currentTheme)
-
-    set({ slides, currentSlideIndex: 0 })
-    if (slides.length > 0) {
-      window.api.updateSlide(slides[0])
-    }
+    const { slides, timingData } = generateSlidesForItem(item, songs, currentTheme)
+    set({ live: { ...get().live, slides, slideIndex: 0, timingData } })
   },
 
   toggleBlank: (type) => {
-    const { blankType } = get()
-    if (blankType === type) {
-      // Same type → unblank
-      window.api.unblankDisplay()
-      set({ isBlank: false, blankType: 'none' })
-    } else {
-      // Different type or none → blank with specified type
-      window.api.blankDisplay(type)
-      set({ isBlank: true, blankType: type })
-    }
+    const ds = type === 'black' ? 'blank' : 'theme'
+    get().toggleDisplayState(ds as DisplayState)
   },
 
   unblank: () => {
-    const { isBlank } = get()
-    if (isBlank) {
-      window.api.unblankDisplay()
-      set({ isBlank: false, blankType: 'none' })
+    if (get().displayState !== 'show') {
+      window.api.setDisplayState('show')
+      set({ displayState: 'show' })
     }
-  },
-
-  toggleDisplay: async () => {
-    const { displayOpen, selectedDisplayId } = get()
-    if (displayOpen) {
-      await window.api.closeDisplay()
-      set({ displayOpen: false })
-    } else {
-      await window.api.openDisplay(selectedDisplayId)
-      set({ displayOpen: true })
-    }
-  },
-
-  adjustFontSize: (delta) => {
-    set((state) => ({ fontSizeAdjust: state.fontSizeAdjust + delta }))
-  },
-
-  resetFontSize: () => {
-    set({ fontSizeAdjust: 0 })
   }
 }))

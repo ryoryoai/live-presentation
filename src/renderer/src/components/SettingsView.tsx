@@ -1,12 +1,20 @@
 import { useState, useEffect } from 'react'
 import type { AppSettings } from '../../../shared/types'
 import { DEFAULT_SETTINGS } from '../../../shared/types'
+import { useAppStore } from '../stores/appStore'
 import AuthView from './AuthView'
 import ThemeList from './ThemeList'
 
 export default function SettingsView(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [saved, setSaved] = useState(false)
+  const {
+    slideLimits, setSlideLimits,
+    autoUnblank, setAutoUnblank,
+    clickLiveSlideToUnblank, setClickLiveSlideToUnblank,
+    autoPreviewNextEnabled, setAutoPreviewNextEnabled,
+    autoAdvanceEnabled, setAutoAdvanceEnabled
+  } = useAppStore()
 
   useEffect(() => {
     window.api.getSettings().then(setSettings)
@@ -105,6 +113,61 @@ export default function SettingsView(): JSX.Element {
             />
           </div>
         </div>
+        <div className="settings-section">
+          <h3>Display Control</h3>
+          <div className="field-row">
+            <label>Slide Limits</label>
+            <select
+              value={slideLimits}
+              onChange={(e) => setSlideLimits(e.target.value as 'end' | 'wrap' | 'next')}
+            >
+              <option value="end">Remain on Slide</option>
+              <option value="wrap">Wrap Around</option>
+              <option value="next">Move to Next Service Item</option>
+            </select>
+          </div>
+          <div className="field-row">
+            <label>
+              <input
+                type="checkbox"
+                checked={autoUnblank}
+                onChange={(e) => setAutoUnblank(e.target.checked)}
+              />
+              {' '}Auto-unblank on Go Live
+            </label>
+          </div>
+          <div className="field-row">
+            <label>
+              <input
+                type="checkbox"
+                checked={clickLiveSlideToUnblank}
+                onChange={(e) => setClickLiveSlideToUnblank(e.target.checked)}
+              />
+              {' '}Click live slide to unblank
+            </label>
+          </div>
+          <div className="field-row">
+            <label>
+              <input
+                type="checkbox"
+                checked={autoPreviewNextEnabled}
+                onChange={(e) => setAutoPreviewNextEnabled(e.target.checked)}
+              />
+              {' '}Auto-preview next service item
+            </label>
+          </div>
+          <div className="field-row">
+            <label>
+              <input
+                type="checkbox"
+                checked={autoAdvanceEnabled}
+                onChange={(e) => setAutoAdvanceEnabled(e.target.checked)}
+              />
+              {' '}Auto-advance slides with audio timing
+            </label>
+          </div>
+        </div>
+
         <div className="settings-section">
           <h3>Account</h3>
           <AuthView />

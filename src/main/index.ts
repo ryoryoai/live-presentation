@@ -168,6 +168,18 @@ ipcMain.on('display:unblank', () => {
   }
 })
 
+ipcMain.on('display:set-state', (_event, state: string) => {
+  if (displayWindow && !displayWindow.isDestroyed()) {
+    displayWindow.webContents.send('slide:display-state', state)
+    // Desktop mode: hide the display window
+    if (state === 'desktop') {
+      displayWindow.setOpacity(0)
+    } else {
+      displayWindow.setOpacity(1)
+    }
+  }
+})
+
 // ---- IPC: Songs ----
 
 ipcMain.handle('songs:getAll', () => getAllSongs())

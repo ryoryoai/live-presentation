@@ -25,11 +25,11 @@ const BUTTON_MAP: Record<number, GamepadAction> = {
 function fireAction(action: GamepadAction): void {
   const store = useAppStore.getState()
   switch (action) {
-    case 'nextSlide': store.nextSlide(); break
-    case 'prevSlide': store.prevSlide(); break
-    case 'nextServiceItem': store.nextServiceItem(); break
-    case 'prevServiceItem': store.prevServiceItem(); break
-    case 'toggleBlank': store.toggleBlank('black'); break
+    case 'nextSlide': store.liveNextSlide(); break
+    case 'prevSlide': store.livePrevSlide(); break
+    case 'nextServiceItem': store.liveNextServiceItem(); break
+    case 'prevServiceItem': store.livePrevServiceItem(); break
+    case 'toggleBlank': store.toggleDisplayState('blank'); break
     case 'playPause': {
       const { isPlaying } = store.videoPlaybackState
       if (isPlaying) store.pauseVideo()

@@ -6,6 +6,23 @@ interface UserInfo {
   avatarUrl: string | null
 }
 
+type SessionLike = {
+  user: {
+    email?: string
+    user_metadata?: {
+      full_name?: string
+      avatar_url?: string
+    }
+  }
+}
+
+function isSessionLike(value: unknown): value is SessionLike {
+  if (!value || typeof value !== 'object') return false
+  if (!('user' in value)) return false
+  const user = (value as { user?: unknown }).user
+  return !!user && typeof user === 'object'
+}
+
 export default function AuthView(): JSX.Element {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [loading, setLoading] = useState(false)
@@ -19,7 +36,7 @@ export default function AuthView(): JSX.Element {
   const checkSession = async (): Promise<void> => {
     try {
       const session = await window.api.getSession()
-      if (session) {
+      if (isSessionLike(session)) {
         setUser({
           email: session.user.email || '',
           displayName: session.user.user_metadata?.full_name || session.user.email || '',
@@ -36,7 +53,7 @@ export default function AuthView(): JSX.Element {
     setError(null)
     try {
       const session = await window.api.login()
-      if (session) {
+      if (isSessionLike(session)) {
         setUser({
           email: session.user.email || '',
           displayName: session.user.user_metadata?.full_name || session.user.email || '',

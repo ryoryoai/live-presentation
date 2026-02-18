@@ -13,6 +13,12 @@ const api = {
   updateSlide: (slideData: SlideData): void => ipcRenderer.send('display:update-slide', slideData),
   blankDisplay: (type: 'black' | 'logo'): void => ipcRenderer.send('display:blank', type),
   unblankDisplay: (): void => ipcRenderer.send('display:unblank'),
+  setDisplayState: (state: string): void => ipcRenderer.send('display:set-state', state),
+  onDisplayState: (callback: (state: string) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: string): void => callback(state)
+    ipcRenderer.on('slide:display-state', handler)
+    return () => ipcRenderer.removeListener('slide:display-state', handler)
+  },
   onSlideUpdated: (callback: (slideData: SlideData) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, data: SlideData): void => callback(data)
     ipcRenderer.on('slide:updated', handler)
@@ -49,9 +55,9 @@ const api = {
   updateSettings: (partial: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('settings:update', partial),
 
   // Auth
-  login: (): Promise<any> => ipcRenderer.invoke('auth:login'),
+  login: (): Promise<unknown> => ipcRenderer.invoke('auth:login'),
   logout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
-  getSession: (): Promise<any> => ipcRenderer.invoke('auth:getSession'),
+  getSession: (): Promise<unknown> => ipcRenderer.invoke('auth:getSession'),
 
   // Cloud Sync
   cloudUploadSong: (songId: string): Promise<boolean> => ipcRenderer.invoke('cloud:uploadSong', songId),
@@ -154,8 +160,8 @@ if (process.contextIsolated) {
     console.error(error)
   }
 } else {
-  // @ts-ignore
+  // @ts-ignore: allow fallback assignment when contextIsolation is disabled
   window.electron = electronAPI
-  // @ts-ignore
+  // @ts-ignore: allow fallback assignment when contextIsolation is disabled
   window.api = api
 }

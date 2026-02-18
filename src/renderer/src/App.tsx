@@ -11,8 +11,8 @@ import { useGamepad } from './hooks/useGamepad'
 function App(): JSX.Element {
   const {
     viewMode, setViewMode,
-    slides, currentSlideIndex,
-    isBlank, blankType, displayOpen, fontSizeAdjust,
+    preview, live,
+    displayState, displayOpen, fontSizeAdjust,
     adjustFontSize, resetFontSize, toggleDisplay,
     setCurrentTheme
   } = useAppStore()
@@ -82,7 +82,7 @@ function App(): JSX.Element {
   }, [setViewMode, adjustFontSize, resetFontSize, toggleDisplay])
 
   const gamepad = useGamepad()
-  const blankLabel = blankType === 'black' ? 'BLACK' : blankType === 'logo' ? 'LOGO' : 'LIVE'
+  const stateLabel = displayState === 'blank' ? 'BLACK' : displayState === 'theme' ? 'THEME' : displayState === 'desktop' ? 'DESKTOP' : 'LIVE'
 
   return (
     <div className="app">
@@ -95,9 +95,10 @@ function App(): JSX.Element {
       {viewMode === 'bible' && <BibleView />}
 
       <footer className="status-bar">
-        <span>Slide {slides.length > 0 ? `${currentSlideIndex + 1} / ${slides.length}` : '- / -'}</span>
+        <span>Preview {preview.slides.length > 0 ? `${preview.slideIndex + 1}/${preview.slides.length}` : '-/-'}</span>
+        <span>Live {live.slides.length > 0 ? `${live.slideIndex + 1}/${live.slides.length}` : '-/-'}</span>
         <span>Display: {displayOpen ? 'ON' : 'OFF'} <kbd>F5</kbd></span>
-        <span className={isBlank ? 'status-blank' : ''}>{blankLabel}</span>
+        <span className={displayState !== 'show' ? 'status-blank' : ''}>{stateLabel}</span>
         {fontSizeAdjust !== 0 && <span>Font: {fontSizeAdjust > 0 ? '+' : ''}{fontSizeAdjust}px</span>}
         {gamepad.connected && (
           <span className="gamepad-indicator">
@@ -106,7 +107,7 @@ function App(): JSX.Element {
           </span>
         )}
         <span className="shortcut-hint">
-          <kbd>←</kbd><kbd>→</kbd> slides | <kbd>B</kbd> blank | <kbd>L</kbd> logo | <kbd>1</kbd>-<kbd>9</kbd> jump | <kbd>F1</kbd>-<kbd>F4</kbd><kbd>F6</kbd> views
+          <kbd>Tab</kbd> focus | <kbd>←</kbd><kbd>→</kbd> slides | <kbd>B</kbd> black | <kbd>T</kbd> theme | <kbd>D</kbd> desktop | <kbd>F1</kbd>-<kbd>F4</kbd><kbd>F6</kbd> views
         </span>
       </footer>
     </div>

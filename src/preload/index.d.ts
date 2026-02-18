@@ -15,6 +15,8 @@ declare global {
       updateSlide: (slideData: SlideData) => void
       blankDisplay: (type: 'black' | 'logo') => void
       unblankDisplay: () => void
+      setDisplayState: (state: string) => void
+      onDisplayState: (callback: (state: string) => void) => () => void
       onSlideUpdated: (callback: (slideData: SlideData) => void) => () => void
       onBlank: (callback: (type: 'black' | 'logo') => void) => () => void
       onUnblank: (callback: () => void) => () => void
@@ -39,9 +41,9 @@ declare global {
       updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>
 
       // Auth
-      login: () => Promise<any>
+      login: () => Promise<unknown>
       logout: () => Promise<boolean>
-      getSession: () => Promise<any>
+      getSession: () => Promise<unknown>
 
       // Cloud Sync
       cloudUploadSong: (songId: string) => Promise<boolean>

@@ -11,7 +11,7 @@
     "lint": "eslint . --ext .ts,.tsx",
     "typecheck:main": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:renderer": "tsc --noEmit -p tsconfig.web.json",
-    "typecheck": "npm run typecheck:main && npm run typecheck:renderer",
+    "typecheck": "pnpm -s typecheck:main && pnpm -s typecheck:renderer",
     "pack": "electron-builder --dir",
     "dist": "electron-builder"
   },

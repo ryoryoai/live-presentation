@@ -66,7 +66,8 @@ function DisplayScreen(): JSX.Element {
   const [currentSlide, setCurrentSlide] = useState<SlideData | null>(null)
   const [previousSlide, setPreviousSlide] = useState<SlideData | null>(null)
   const [isTransitioning, setIsTransitioning] = useState(false)
-  const [isBlank, setIsBlank] = useState(false)
+  const [, setIsBlank] = useState(false)
+  const [displayState, setDisplayStateLocal] = useState<string>('show')
   const transitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Video ping-pong: two video elements, activeVideo tracks which is "current"
@@ -444,16 +445,24 @@ function DisplayScreen(): JSX.Element {
 
     const unsubBlank = window.api.onBlank(() => {
       setIsBlank(true)
+      setDisplayStateLocal('blank')
     })
 
     const unsubUnblank = window.api.onUnblank(() => {
       setIsBlank(false)
+      setDisplayStateLocal('show')
+    })
+
+    const unsubDisplayState = window.api.onDisplayState((state: string) => {
+      setDisplayStateLocal(state)
+      setIsBlank(state === 'blank')
     })
 
     return () => {
       unsubSlide()
       unsubBlank()
       unsubUnblank()
+      unsubDisplayState()
       if (transitionTimeoutRef.current) {
         clearTimeout(transitionTimeoutRef.current)
       }
@@ -626,16 +635,42 @@ function DisplayScreen(): JSX.Element {
         )}
       </div>
 
-      {/* Black overlay for blank mode - z-index 100, above everything */}
+      {/* Black overlay for blank mode - z-index 100 */}
       <div
         style={{
           position: 'absolute',
           inset: 0,
           background: '#000',
           zIndex: 100,
-          opacity: isBlank ? 1 : 0,
+          opacity: displayState === 'blank' ? 1 : 0,
           transition: `opacity ${transitionDuration}ms ease`,
-          pointerEvents: isBlank ? 'auto' : 'none'
+          pointerEvents: displayState === 'blank' ? 'auto' : 'none'
+        }}
+      />
+
+      {/* Theme overlay: show theme background only, hide text - z-index 101 */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: currentSlide ? getThemeBackgroundCSS(currentSlide) : '#000',
+          zIndex: displayState === 'theme' ? 101 : -1,
+          opacity: displayState === 'theme' ? 1 : 0,
+          transition: `opacity ${transitionDuration}ms ease`,
+          pointerEvents: displayState === 'theme' ? 'auto' : 'none'
+        }}
+      />
+
+      {/* Desktop overlay: transparent - z-index 102 */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'transparent',
+          zIndex: displayState === 'desktop' ? 102 : -1,
+          opacity: displayState === 'desktop' ? 1 : 0,
+          transition: `opacity ${transitionDuration}ms ease`,
+          pointerEvents: displayState === 'desktop' ? 'auto' : 'none'
         }}
       />
     </div>

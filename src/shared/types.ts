@@ -46,9 +46,15 @@ export interface SlideData {
   themeAlignFooter?: ThemeAlignment
   themePositionMain?: ThemePosition
   themePositionFooter?: ThemePosition
+  verseLabel?: string  // e.g. "V1", "C", "B1" — for verse shortcut navigation
 }
 
 export type TransitionType = 'fade' | 'slide-left' | 'slide-right' | 'slide-up' | 'none'
+
+// ---- Display State ----
+
+export type DisplayState = 'show' | 'blank' | 'theme' | 'desktop'
+export type SlideLimits = 'end' | 'wrap' | 'next'
 
 // ---- Service (Worship Order) ----
 
@@ -380,9 +386,11 @@ export const IPC = {
   DISPLAY_UPDATE_SLIDE: 'display:update-slide',
   DISPLAY_BLANK: 'display:blank',
   DISPLAY_UNBLANK: 'display:unblank',
+  DISPLAY_SET_STATE: 'display:set-state',
   SLIDE_UPDATED: 'slide:updated',
   SLIDE_BLANK: 'slide:blank',
   SLIDE_UNBLANK: 'slide:unblank',
+  SLIDE_DISPLAY_STATE: 'slide:display-state',
 
   // Database - Songs
   SONGS_GET_ALL: 'songs:getAll',

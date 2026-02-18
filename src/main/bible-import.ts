@@ -158,7 +158,7 @@ export function importZefania(xmlFilePath: string): BibleMeta {
         let verseMatch: RegExpExecArray | null
         while ((verseMatch = verseRegex.exec(chapterContent)) !== null) {
           const verseNum = parseInt(verseMatch[1])
-          let verseText = verseMatch[2]
+          const verseText = verseMatch[2]
             .replace(/<BR\s*\/?>/gi, '\n')
             .replace(/<[^>]+>/g, '')
             .trim()

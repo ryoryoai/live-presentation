@@ -1,8 +1,7 @@
 import { app } from 'electron'
-import { join } from 'path'
+import { join, extname } from 'path'
 import { copyFileSync, mkdirSync, existsSync, readFileSync } from 'fs'
 import { randomUUID } from 'crypto'
-import { extname, basename } from 'path'
 import type { TimingEntry } from '../shared/types'
 
 const AUDIO_DIR = 'audio'

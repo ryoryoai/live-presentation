@@ -8,6 +8,8 @@ interface DropZoneProps {
   label?: string
 }
 
+type ElectronFileWithPath = File & { path?: string }
+
 export default function DropZone({
   onFileDrop,
   accept = DEFAULT_ACCEPT,
@@ -40,7 +42,7 @@ export default function DropZone({
     if (!accept.includes(ext)) return
 
     // Electron exposes file.path on the File object
-    const filePath = (file as any).path as string
+    const filePath = (file as ElectronFileWithPath).path
     if (filePath) {
       onFileDrop(filePath)
     }
